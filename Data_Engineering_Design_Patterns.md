@@ -285,7 +285,7 @@ The biggest drawback of checkpointing is the latency it introduces.
 
 [Top](#Index)
 
-# Idempotency Design Patterns
+# Ch 4. Idempotency Design Patterns
 
 * **Idempotency:** A guarantee that no matter how many times a data processing job is executed, the final output remains consistent (yielding zero duplicates, or at least clearly identifiable ones).
 
@@ -1455,7 +1455,7 @@ Transactional Writer → Same Transaction
 
 [Top](#Index)
 
-# Data Value Design Pattern
+# Ch 5. Data Value Design Pattern
 
 ## Data Enrichment
 
@@ -2467,6 +2467,7 @@ Preserve Original Data
 While Adding New Information
 ```
 
+
 ### Metadata Decorator Pattern
 
 #### Problem
@@ -2799,6 +2800,203 @@ Business Data
 Operational Metadata
 =
 Metadata Decorator
+```
+
+## Data Aggregations
+
+### Local Aggregator Pattern
+
+#### Problem
+
+Aggregating large distributed datasets can require significant network transfer.
+
+Without optimization:
+
+```text
+All Records
+↓
+Shuffle Across Network
+↓
+Aggregate
+```
+
+Large shuffles increase:
+
+- Network traffic
+- Execution time
+- Resource consumption
+
+---
+
+#### Core Idea
+
+Perform aggregation locally on each worker before shuffling data.
+
+```text
+Local Aggregation
+↓
+Shuffle Partial Results
+↓
+Final Aggregation
+```
+
+Instead of transferring every row, only partial aggregate results are transferred.
+
+---
+
+#### Example
+
+Input:
+
+```text
+Executor 1
+India
+India
+India
+US
+```
+
+Local aggregation:
+
+```text
+Executor 1
+India → 3
+US → 1
+```
+
+Instead of shuffling four records, only two aggregated records are transferred.
+
+---
+
+#### Mental Model
+
+Think:
+
+```text
+Aggregate Early
+Move Less Data
+```
+
+or
+
+```text
+Local Reduce
+↓
+Shuffle
+↓
+Global Reduce
+```
+
+---
+
+#### Benefits
+
+✅ Reduced shuffle volume
+
+✅ Lower network traffic
+
+✅ Faster execution
+
+✅ Better scalability
+
+---
+
+#### Limitations / Gotchas
+
+##### 1. Not Applicable To Every Operation
+
+Works best for:
+
+- COUNT
+- SUM
+- MIN
+- MAX
+- AVG (partial aggregates)
+
+Less useful when operations require the complete dataset.
+
+---
+
+##### 2. Does Not Eliminate Shuffle
+
+Local aggregation reduces shuffle volume but cannot completely remove shuffle.
+
+Records with the same key must still meet for final aggregation.
+
+---
+
+##### 3. Data Skew Still Exists
+
+Example:
+
+```text
+India → 900M rows
+US → 50M rows
+```
+
+Even after local aggregation, skewed keys may overload a small number of partitions.
+
+Common mitigation:
+
+```text
+Salting
+```
+
+---
+
+#### Relationship To Spark
+
+Spark automatically applies local aggregation for many aggregate operations.
+
+Typical execution pattern:
+
+```text
+Partial Aggregate
+↓
+Shuffle
+↓
+Final Aggregate
+```
+
+This is conceptually similar to:
+
+```text
+Map
+↓
+Combine
+↓
+Reduce
+```
+
+from MapReduce.
+
+---
+
+#### One-Line Summary
+
+> A Local Aggregator performs partial aggregation close to the data source before shuffling, reducing network traffic and improving distributed aggregation performance.
+
+---
+
+#### Interview Memory Hook
+
+```text
+Local Aggregator =
+Aggregate Early
++
+Shuffle Less
++
+Aggregate Again
+```
+
+Remember:
+
+```text
+Goal:
+Reduce Shuffle
+
+Not:
+Eliminate Shuffle
 ```
 
 ### Distributed Aggregator Pattern
@@ -3221,279 +3419,7 @@ Common Solution:
 Salting
 ```
 
-### Local Aggregator Pattern
-
-#### Problem
-
-Aggregating large distributed datasets can generate significant network traffic.
-
-Without optimization:
-
-```text
-All Records
-↓
-Shuffle Across Network
-↓
-Aggregate
-```
-
-This leads to:
-
-- Large shuffle volumes
-- Higher network costs
-- Increased execution time
-- Reduced scalability
-
----
-
-#### Core Idea
-
-Perform aggregation locally on each worker before shuffling data across the cluster.
-
-```text
-Local Aggregation
-↓
-Shuffle Partial Results
-↓
-Final Aggregation
-```
-
-Instead of transferring every record, only partial aggregate results are exchanged.
-
----
-
-#### Mental Model
-
-Think:
-
-```text
-Aggregate Early
-↓
-Move Less Data
-```
-
-or:
-
-```text
-Local Reduce
-↓
-Shuffle
-↓
-Global Reduce
-```
-
-The goal is to reduce the amount of data that needs to travel across the network.
-
----
-
-#### Example
-
-Input:
-
-```text
-Executor 1
-
-India
-India
-India
-US
-```
-
-Local Aggregation:
-
-```text
-Executor 1
-
-India → 3
-US → 1
-```
-
-Instead of shuffling four individual records:
-
-```text
-India
-India
-India
-US
-```
-
-only two aggregate records are transferred:
-
-```text
-India → 3
-US → 1
-```
-
----
-
-#### Why It Exists
-
-Network communication is expensive.
-
-Local aggregation reduces the amount of data exchanged between workers.
-
-Bad:
-
-```text
-Millions of Records
-↓
-Shuffle
-```
-
-Better:
-
-```text
-Thousands of Aggregate Results
-↓
-Shuffle
-```
-
----
-
-#### Benefits
-
-✅ Reduced shuffle volume
-
-✅ Lower network traffic
-
-✅ Faster execution
-
-✅ Better scalability
-
-✅ Lower resource consumption
-
----
-
-#### Limitations / Gotchas
-
-##### 1. Does Not Eliminate Shuffle
-
-Records belonging to the same key must still be combined globally.
-
-Example:
-
-```sql
-GROUP BY country
-```
-
-All:
-
-```text
-India
-```
-
-partial aggregates must eventually meet.
-
----
-
-##### 2. Not Applicable To Every Operation
-
-Works best for:
-
-- COUNT
-- SUM
-- MIN
-- MAX
-- AVG (using partial aggregates)
-
-Less useful for operations that require all records to be examined together.
-
----
-
-##### 3. Data Skew Can Still Exist
-
-Example:
-
-```text
-India → 900M Rows
-US → 50M Rows
-```
-
-Even after local aggregation, heavily skewed keys can overload a small number of partitions.
-
-Common mitigation:
-
-```text
-Salting
-```
-
----
-
-#### Relationship To Spark
-
-Spark automatically applies local aggregation for many aggregate operations.
-
-Typical execution plan:
-
-```text
-Partial Aggregate
-↓
-Shuffle Exchange
-↓
-Final Aggregate
-```
-
-This is conceptually similar to:
-
-```text
-Map
-↓
-Combine
-↓
-Reduce
-```
-
-from MapReduce.
-
----
-
-#### Local Aggregator vs Distributed Aggregator
-
-| Local Aggregator | Distributed Aggregator |
-|------------------|-----------------------|
-| Aggregates within a partition | Aggregates across the cluster |
-| Reduces shuffle volume | Produces final result |
-| No network communication required | Requires shuffle |
-| Optimization technique | Full aggregation strategy |
-
-Relationship:
-
-```text
-Distributed Aggregator
-=
-Local Aggregator
-+
-Shuffle
-+
-Final Aggregator
-```
-
----
-
-#### One-Line Summary
-
-> A Local Aggregator performs partial aggregation close to the data source before shuffling, reducing network traffic and improving the efficiency of distributed aggregations.
-
----
-
-#### Interview Memory Hook
-
-```text
-Local Aggregator =
-Aggregate Early
-+
-Shuffle Less
-```
-
-Remember:
-
-```text
-Goal:
-Reduce Shuffle
-
-Not:
-Eliminate Shuffle
-```
+## Sessionization
 
 ### Incremental Sessionizer Pattern
 
@@ -4197,6 +4123,8 @@ Stateful Sessionizer
 =
 Remember Current Session State
 ```
+
+## Data Ordering
 
 ### Bin Pack Orderer Pattern
 
@@ -4909,9 +4837,7 @@ Distributed Systems Usually Trade
 One For The Other
 ```
 
-[Top](#Index)
-
-# Data Flow Design Patterns
+# Ch 6. Data Flow Design Patterns
 
 ## Sequence
 
@@ -5128,6 +5054,7 @@ The business outcome remains identical, but the workflow becomes easier to opera
 #### Key Takeaway
 
 **Local Sequencer organizes a large workflow into smaller sequential stages to improve maintainability, troubleshooting, and operational clarity while keeping ownership within a single team.**
+
 
 ### Isolated Sequencer Pattern
 
@@ -5420,6 +5347,7 @@ Each team owns its own code, schedules, and infrastructure while participating i
 
 **Isolated Sequencer enables multiple independently owned systems or teams to participate in a sequential workflow while preserving ownership boundaries, autonomy, and loose coupling through well-defined interfaces and communication contracts.**
 
+
 ## Fan-In
 
 ### Aligned Fan-In Pattern
@@ -5513,4 +5441,935 @@ Aligned Fan-In chooses **completeness and consistency** over low latency.
 #### Key Takeaway
 
 **Aligned Fan-In ensures downstream processing starts only when all required upstream datasets for the same processing window are available, prioritizing consistency and completeness over latency.**
+
+
+### Unaligned Fan-In Pattern
+
+#### Category
+**Organizational Pattern**
+
+#### Architectural Importance
+**High**
+
+#### Technical Complexity
+**Medium**
+
+#### Typical Stakeholders
+- Data Architects
+- Data Engineering Teams
+- Platform Teams
+- Analytics Teams
+
+---
+
+#### Problem
+
+A downstream process depends on multiple upstream datasets, but waiting for every input can introduce excessive latency or cause SLA violations.
+
+Example:
+
+```text
+Orders Data ──┐
+              ├── Daily Sales Dashboard
+Customers ────┤
+              │
+Returns ──────┘
+```
+
+If one upstream dataset is delayed, the business may still require the dashboard to be generated on time.
+
+The challenge is balancing:
+
+```text
+Completeness
+      vs
+Timeliness
+```
+
+---
+
+#### Solution
+
+Allow downstream processing to begin even when some upstream inputs are unavailable.
+
+Instead of:
+
+```text
+Orders     ✔
+Customers  ✔
+Returns    ✖
+
+WAIT
+```
+
+Use:
+
+```text
+Orders     ✔
+Customers  ✔
+Returns    ✖
+
+PROCESS ANYWAY
+```
+
+The pipeline proceeds when a predefined condition is met, such as:
+
+- Minimum number of inputs available
+- Critical datasets available
+- Data completeness threshold reached
+- SLA deadline reached
+
+---
+
+#### Common Trigger Conditions
+
+##### Availability Threshold
+
+```text
+3 of 4 inputs available
+```
+
+##### Percentage Threshold
+
+```text
+90% of expected records received
+```
+
+##### Deadline-Based
+
+```text
+Run at 08:00 regardless of missing inputs
+```
+
+##### Priority-Based
+
+```text
+Orders + Customers available
+Returns optional
+```
+
+---
+
+#### Key Benefits
+
+##### Lower Latency
+
+Results are available sooner without waiting for slow dependencies.
+
+##### Improved SLA Compliance
+
+Downstream consumers receive data on time even if some upstream systems are delayed.
+
+##### Better Fault Tolerance
+
+A single delayed source does not block the entire workflow.
+
+##### Increased System Availability
+
+Critical business processes can continue operating despite upstream issues.
+
+---
+
+#### Tradeoffs
+
+##### Incomplete Results
+
+Outputs may initially be missing information from late-arriving sources.
+
+##### Increased Complexity
+
+Additional logic is needed to handle late data and corrections.
+
+##### Reprocessing Requirements
+
+When missing inputs arrive later, outputs may need:
+
+- Reprocessing
+- Corrections
+- Incremental updates
+
+##### More Operational Overhead
+
+Monitoring and reconciliation become more important.
+
+---
+
+#### Relationship to Earlier Patterns
+
+Unaligned Fan-In often relies on patterns discussed earlier in the book:
+
+- Late Data Integrator
+- Keyed Idempotency
+- Merger
+- Stateful Merger
+
+These patterns help safely incorporate late-arriving data without producing duplicates or inconsistent results.
+
+---
+
+#### Data Architect Perspective
+
+The key architectural question is:
+
+> "Is it more important to have complete data or timely data?"
+
+Choose **Aligned Fan-In** when:
+
+- Accuracy is critical
+- Regulatory requirements exist
+- Partial results are unacceptable
+
+Choose **Unaligned Fan-In** when:
+
+- Low latency is important
+- Business can tolerate temporary incompleteness
+- A correction strategy exists for late data
+
+---
+
+#### Aligned Fan-In vs Unaligned Fan-In
+
+| Aligned Fan-In | Unaligned Fan-In |
+|---------------|------------------|
+| Waits for all inputs | Processes with partial inputs |
+| Prioritizes completeness | Prioritizes timeliness |
+| Simpler downstream logic | Requires late-data handling |
+| Higher latency | Lower latency |
+| Easier consistency guarantees | Requires correction mechanisms |
+
+---
+
+#### Real-World Example
+
+A sales dashboard depends on:
+
+```text
+Orders
+Customers
+Returns
+```
+
+At 08:00:
+
+```text
+Orders     ✔
+Customers  ✔
+Returns    ✖
+```
+
+The dashboard is generated using available data to meet the business SLA.
+
+At 09:00:
+
+```text
+Returns    ✔
+```
+
+The system performs a correction or reprocessing step to incorporate the missing data and produce a fully accurate result.
+
+---
+
+#### Key Takeaway
+
+**Unaligned Fan-In allows downstream processing to begin before all upstream inputs are available, prioritizing timeliness over completeness. Successful implementations require a strategy for handling late-arriving data and maintaining idempotent corrections.**
+
+
+## Fan-out
+
+### Parallel Split Pattern
+
+#### Category
+**Organizational Pattern**
+
+#### Architectural Importance
+**Medium-High**
+
+#### Technical Complexity
+**Low**
+
+#### Typical Stakeholders
+- Data Architects
+- Data Engineering Teams
+- Workflow Owners
+- Platform Teams
+
+---
+
+#### Problem
+
+A single upstream task produces data that must be processed by multiple independent downstream tasks.
+
+Executing these tasks sequentially increases the overall workflow duration, even though they have no dependency on one another.
+
+Example:
+
+```text
+Customer Data
+      ↓
+Fraud Detection
+      ↓
+Marketing Analytics
+      ↓
+Reporting
+```
+
+Each task waits unnecessarily for the previous one to complete.
+
+---
+
+#### Solution
+
+Split the workflow into multiple parallel branches so independent tasks can execute simultaneously.
+
+Instead of:
+
+```text
+Customer Data
+      ↓
+Fraud Detection
+      ↓
+Marketing Analytics
+      ↓
+Reporting
+```
+
+Use:
+
+```text
+           Customer Data
+          /      |       \
+         ↓       ↓        ↓
+   Fraud     Marketing   Reporting
+```
+
+Each branch processes the same input independently and concurrently.
+
+---
+
+#### Key Benefits
+
+##### Reduced Execution Time
+
+Independent tasks execute simultaneously, reducing the total workflow duration.
+
+##### Better Resource Utilization
+
+Available compute resources can be used more efficiently instead of remaining idle.
+
+##### Independent Processing
+
+Each downstream task can evolve, scale, and fail independently.
+
+##### Improved Scalability
+
+New consumers can often be added without affecting existing processing branches.
+
+---
+
+#### Tradeoffs
+
+##### Increased Resource Consumption
+
+Multiple parallel jobs may increase:
+
+- CPU usage
+- Memory usage
+- Storage I/O
+- Network traffic
+
+##### Shared Resource Contention
+
+Concurrent tasks may compete for:
+
+- Shared files
+- Tables
+- APIs
+- Compute resources
+
+##### More Complex Failure Handling
+
+Some branches may succeed while others fail, requiring clear retry and recovery strategies.
+
+##### Dependency Management
+
+Downstream workflows must define whether they depend on:
+
+- One branch
+- Multiple branches
+- All branches (Fan-In)
+
+---
+
+#### Data Architect Perspective
+
+The key architectural question is:
+
+> "Can these downstream tasks execute independently?"
+
+If the answer is **yes**, they are good candidates for a Parallel Split.
+
+The pattern optimizes for:
+
+```text
+Performance
+Scalability
+Throughput
+```
+
+by removing unnecessary sequential execution.
+
+---
+
+#### Parallel Split vs Exclusive Choice
+
+| Parallel Split | Exclusive Choice |
+|---------------|------------------|
+| Executes all branches | Executes only one branch |
+| Used for independent parallel work | Used for conditional routing |
+| Improves throughput | Implements business decision logic |
+| One input → Many outputs | One input → One selected output |
+
+---
+
+#### Relationship to Fan-In
+
+Parallel Split is often paired with a Fan-In pattern.
+
+Example:
+
+```text
+       A
+      / \
+     B   C
+      \ /
+       D
+```
+
+- **Parallel Split** at **A** distributes work.
+- **Fan-In** at **D** combines the results.
+
+Together they form a common workflow pattern in data pipelines.
+
+---
+
+#### Real-World Example
+
+A daily customer dataset is published.
+
+Multiple independent workflows consume it simultaneously:
+
+```text
+Customer Dataset
+      │
+      ├─ Fraud Detection
+      ├─ Customer 360
+      ├─ Marketing Analytics
+      └─ Executive Reporting
+```
+
+Each workflow performs its own processing without waiting for the others.
+
+---
+
+#### Key Takeaway
+
+**Parallel Split distributes work from one upstream task to multiple independent downstream tasks that execute concurrently, improving throughput and reducing overall workflow execution time.**
+
+
+### Exclusive Choice Pattern
+
+#### Category
+**Organizational Pattern**
+
+#### Architectural Importance
+**Medium-High**
+
+#### Technical Complexity
+**Low**
+
+#### Typical Stakeholders
+- Data Architects
+- Data Engineering Teams
+- Workflow Owners
+- Business Analysts
+
+---
+
+#### Problem
+
+A workflow must decide **which one** of several possible processing paths to execute based on business rules.
+
+Executing every branch would waste compute resources because only one branch is applicable.
+
+Example:
+
+```text
+Incoming Transaction
+
+Is Amount > ₹50,000?
+
+      Yes ──► Fraud Investigation
+
+      No  ──► Standard Processing
+```
+
+Only one path should execute.
+
+---
+
+#### Solution
+
+Introduce a decision point that evaluates predefined conditions and routes the workflow to **exactly one** downstream branch.
+
+Example:
+
+```text
+                Order
+                  │
+          Is International?
+             /           \
+           Yes           No
+           │              │
+   International     Domestic
+     Pipeline         Pipeline
+```
+
+The workflow follows only the branch whose condition evaluates to true.
+
+---
+
+#### Key Benefits
+
+##### Efficient Resource Usage
+
+Only the required processing path is executed, avoiding unnecessary computation.
+
+##### Flexible Business Logic
+
+Routing rules can be modified without redesigning the entire workflow.
+
+##### Clear Separation of Responsibilities
+
+Each branch implements a specific business scenario independently.
+
+##### Easier Maintenance
+
+Individual branches can evolve without affecting unrelated processing paths.
+
+---
+
+#### Tradeoffs
+
+##### Growing Decision Complexity
+
+As business rules increase, routing logic can become difficult to understand and maintain.
+
+##### Rule Management
+
+Conflicting or overlapping conditions may lead to incorrect routing if not carefully designed.
+
+##### Testing Overhead
+
+Each possible branch and routing condition must be validated independently.
+
+##### Uneven Workloads
+
+Some branches may execute much more frequently than others, leading to resource imbalance.
+
+---
+
+#### Data Architect Perspective
+
+The key architectural question is:
+
+> "Does every consumer need this data, or should processing depend on business conditions?"
+
+Exclusive Choice optimizes for:
+
+```text
+Efficiency
+Business Flexibility
+Workflow Simplicity
+```
+
+rather than maximum parallelism.
+
+It represents **business-driven routing**, not technical optimization.
+
+---
+
+#### Exclusive Choice vs Parallel Split
+
+| Exclusive Choice | Parallel Split |
+|-----------------|----------------|
+| Executes one branch | Executes all branches |
+| Condition-driven | Independence-driven |
+| Business decision | Performance optimization |
+| One input → One output path | One input → Multiple output paths |
+
+---
+
+#### Relationship to Workflow Design
+
+Exclusive Choice is often followed by a merge point where different processing paths eventually converge.
+
+Example:
+
+```text
+            Order
+              │
+      Is Premium Customer?
+         /            \
+       Yes            No
+       │               │
+ Premium Flow    Standard Flow
+       \               /
+        ─────► Merge ◄─────
+```
+
+Only one branch executes, but both eventually produce a common output.
+
+---
+
+#### Real-World Example
+
+A customer places an order.
+
+Depending on the payment method:
+
+```text
+Order
+  │
+  ├── Credit Card → Card Validation
+  ├── UPI         → UPI Validation
+  └── COD         → COD Verification
+```
+
+Only the workflow corresponding to the selected payment method is executed.
+
+---
+
+#### Key Takeaway
+
+**Exclusive Choice introduces conditional routing into a workflow, ensuring that only the branch matching the business rules executes, improving efficiency and keeping processing logic focused.**
+
+
+
+## Orchestration
+
+### Single Runner Pattern
+
+#### Category
+**Organizational Pattern**
+
+#### Architectural Importance
+**Medium**
+
+#### Technical Complexity
+**Low**
+
+#### Problem
+
+A workflow consists of multiple tasks, but allowing them to execute concurrently could cause:
+
+- Duplicate processing
+- Data corruption
+- Race conditions
+- Resource contention
+
+The challenge is ensuring only one execution path operates at a time.
+
+---
+
+#### Solution
+
+Execute workflow tasks sequentially through a single orchestrator or runner.
+
+```text
+Task A
+   ↓
+Task B
+   ↓
+Task C
+```
+
+Only one task progresses at a time.
+
+---
+
+#### Key Benefits
+
+- Simpler execution model
+- Easier debugging
+- Predictable workflow behavior
+- Avoids concurrency issues
+
+---
+
+#### Tradeoffs
+
+- Longer overall execution time
+- Reduced throughput
+- Poor resource utilization for independent tasks
+
+---
+
+#### Data Architect Perspective
+
+The key question is:
+
+> "Do I value simplicity and predictability more than parallelism?"
+
+Single Runner chooses:
+
+```text
+Reliability
+     over
+Parallelism
+```
+
+It is often the preferred option when:
+- Data correctness is critical
+- Tasks have strong dependencies
+- Concurrency introduces significant risk
+
+---
+
+#### Single Runner vs Concurrent Runner
+
+| Single Runner | Concurrent Runner |
+|--------------|------------------|
+| Sequential execution | Parallel execution |
+| Simpler orchestration | More complex orchestration |
+| Lower throughput | Higher throughput |
+| Easier debugging | Harder debugging |
+| Lower concurrency risk | Higher concurrency risk |
+
+---
+
+#### Real-World Example
+
+```text
+Validate Data
+      ↓
+Transform Data
+      ↓
+Publish Data
+```
+
+Each step waits for the previous one to finish before starting.
+
+---
+
+#### Key Takeaway
+
+**Single Runner executes workflow tasks sequentially through a single orchestration path, prioritizing simplicity, predictability, and safety over maximum throughput.**
+
+
+
+### Concurrent Runner Pattern
+
+#### Category
+**Organizational Pattern**
+
+#### Architectural Importance
+**Medium-High**
+
+#### Technical Complexity
+**Medium**
+
+#### Typical Stakeholders
+- Data Architects
+- Data Engineering Teams
+- Platform Teams
+- Workflow Owners
+
+---
+
+#### Problem
+
+A workflow contains multiple tasks that are independent of one another, but a sequential execution model forces them to wait unnecessarily.
+
+Example:
+
+```text
+Task A
+   ↓
+Task B
+   ↓
+Task C
+```
+
+Even though Task B and Task C have no dependency between them, they are executed one after another, increasing overall processing time and reducing resource utilization.
+
+---
+
+#### Solution
+
+Allow independent tasks to execute concurrently instead of forcing sequential execution.
+
+Instead of:
+
+```text
+A
+↓
+B
+↓
+C
+↓
+D
+```
+
+Use:
+
+```text
+      A
+     / \
+    B   C
+     \ /
+      D
+```
+
+Tasks B and C execute simultaneously and only synchronize when required by downstream dependencies.
+
+---
+
+#### Key Benefits
+
+##### Reduced Execution Time
+
+Independent tasks run in parallel, decreasing overall workflow duration.
+
+##### Better Resource Utilization
+
+Available compute resources are used more efficiently.
+
+##### Higher Throughput
+
+More work can be completed within the same time window.
+
+##### Removal of Artificial Dependencies
+
+Tasks only wait for dependencies that are truly required.
+
+---
+
+#### Tradeoffs
+
+##### Shared Resource Conflicts
+
+Concurrent tasks may attempt to access:
+
+- The same files
+- The same tables
+- The same APIs
+- The same storage locations
+
+which can introduce race conditions and contention.
+
+##### Increased Operational Complexity
+
+Parallel execution is harder to:
+
+- Debug
+- Monitor
+- Troubleshoot
+
+than sequential execution.
+
+##### Resource Contention
+
+Multiple concurrent jobs may compete for:
+
+- CPU
+- Memory
+- Executors
+- Network bandwidth
+
+leading to reduced performance.
+
+##### More Complex Failure Handling
+
+Failures become harder to reason about when multiple tasks execute simultaneously.
+
+---
+
+#### Data Architect Perspective
+
+The key architectural question is:
+
+> "Which dependencies are truly required, and which ones exist only because of historical implementation choices?"
+
+Concurrent Runner encourages architects to identify and remove unnecessary workflow dependencies.
+
+The pattern optimizes for:
+
+```text
+Performance
+Throughput
+Resource Utilization
+```
+
+while accepting increased coordination complexity.
+
+---
+
+#### Concurrent Runner vs Single Runner
+
+| Concurrent Runner | Single Runner |
+|------------------|--------------|
+| Parallel execution | Sequential execution |
+| Higher throughput | Lower throughput |
+| Better resource utilization | Simpler execution model |
+| Faster completion time | Easier troubleshooting |
+| More coordination required | More predictable behavior |
+
+---
+
+#### Relationship to Fan-Out and Fan-In
+
+Concurrent Runner often appears together with Fan-Out and Fan-In patterns.
+
+Example:
+
+```text
+       A
+      / \
+     B   C
+      \ /
+       D
+```
+
+- Fan-Out at **A**
+- Fan-In at **D**
+- Concurrent Runner when **B** and **C** execute simultaneously
+
+The patterns describe different aspects of the same workflow graph.
+
+---
+
+#### Real-World Example
+
+A customer dataset is published daily.
+
+```text
+Customer Data
+      │
+      ├─ Fraud Detection
+      ├─ Customer 360
+      ├─ Marketing Analytics
+      └─ Reporting
+```
+
+Since these processes are independent, they execute concurrently instead of waiting for one another, reducing overall processing time.
+
+---
+
+#### Key Takeaway
+
+**Concurrent Runner allows independent workflow tasks to execute simultaneously, improving throughput and reducing execution time by removing unnecessary dependencies while introducing additional coordination and resource management challenges.**
+
+
+# Ch 7. Data Security Design Patterns
+
 
