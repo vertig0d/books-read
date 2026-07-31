@@ -6372,4 +6372,170 @@ Since these processes are independent, they execute concurrently instead of wait
 
 # Ch 7. Data Security Design Patterns
 
+## Data Removal
+
+### Vertical Partitioner Pattern (Security)
+
+#### Category
+**Security Pattern**
+
+#### Architectural Importance
+**High**
+
+#### Technical Complexity
+**Medium**
+
+#### Typical Stakeholders
+- Data Architects
+- Data Engineers
+- Security Engineers
+- Data Governance Teams
+- Compliance Teams (GDPR/CCPA)
+
+---
+
+#### Problem
+
+Privacy regulations such as **GDPR** and **CCPA** require organizations to remove a user's personal data upon request.
+
+In many datasets, immutable and personally identifiable information (PII)—such as date of birth, personal ID, or IP address—is duplicated across every event or transaction.
+
+Deleting these repeated values from every record is computationally expensive and operationally complex.
+
+---
+
+#### Solution
+
+Split each record **vertically** by grouping related columns into separate storage locations.
+
+Typically:
+
+- **Mutable, event-specific attributes** remain in one dataset.
+- **Immutable and PII attributes** are stored separately.
+- A shared identifier (for example, `user_id` or `visit_id`) links the split datasets together when required.
+
+Unlike **Horizontal Partitioning**, which moves entire rows based on a partition key, **Vertical Partitioning** separates columns based on their characteristics and purpose.
+
+The split can be implemented using simple column projections (for example, `SELECT` statements) during ingestion.
+
+---
+
+#### Key Benefits
+
+##### Cheaper Data Removal
+
+PII is stored only once instead of being repeated across every event, significantly reducing the amount of data that must be deleted.
+
+##### Lower Storage Overhead
+
+Immutable attributes are no longer duplicated in every record.
+
+##### Flexible Data Governance
+
+Different portions of the same logical record can have:
+
+- Different retention periods
+- Different access permissions
+- Different storage technologies
+
+##### Better Security
+
+Sensitive information is isolated from operational event data, making it easier to protect and govern.
+
+---
+
+#### Tradeoffs
+
+##### Slower Reads
+
+Consumers must reconstruct complete records by joining the split datasets.
+
+##### Increased Query Complexity
+
+Developers need to understand where each attribute is stored.
+
+The author suggests mitigating this with views (for example, using the **Dataset Materializer** pattern), data catalogs, or clear lineage documentation.
+
+##### More Complex Producers
+
+Instead of writing one record, ingestion pipelines must split rows and perform multiple writes.
+
+##### Polyglot Persistence Complexity
+
+If different parts of a record are stored in different technologies (for example, relational databases, lakehouses, or search engines), deletion workflows become more complex because every storage system must participate.
+
+##### Raw Data Considerations
+
+If an undivided raw dataset is retained for backfilling or auditing, additional deletion logic is still required because the Vertical Partitioner only applies after the first transformation step.
+
+---
+
+#### Data Architect Perspective
+
+The key architectural question is:
+
+> **"Can sensitive and immutable attributes have a different lifecycle than operational event data?"**
+
+If the answer is **yes**, Vertical Partitioner allows each group of attributes to be managed independently.
+
+This enables:
+
+- Cheaper GDPR/CCPA compliance
+- Different retention policies
+- Different security policies
+- Storage optimization
+- Technology specialization
+
+The pattern is less about partitioning itself and more about **designing data storage around governance requirements**.
+
+---
+
+#### Vertical Partitioner vs Horizontal Partitioner
+
+| Vertical Partitioner | Horizontal Partitioner |
+|----------------------|------------------------|
+| Splits columns | Splits rows |
+| Attribute-based partitioning | Key-based partitioning (commonly date) |
+| Optimizes security and governance | Optimizes storage organization and processing |
+| Requires joins to reconstruct records | Entire rows remain together |
+| Best suited for PII isolation | Best suited for incremental processing |
+
+---
+
+#### Real-World Example
+
+A website records customer visits.
+
+Instead of storing:
+
+```text
+visit_id | user_id | DOB | IP | page | timestamp
+```
+
+every time a user visits,
+
+store:
+
+**User Dataset**
+
+```text
+user_id | DOB | IP
+```
+
+and
+
+**Visit Dataset**
+
+```text
+visit_id | user_id | page | timestamp
+```
+
+When a customer requests deletion under GDPR, only the user dataset needs to remove the PII record, rather than scanning every visit containing duplicated personal information.
+
+---
+
+#### Key Takeaway
+
+**Vertical Partitioner separates immutable and sensitive attributes from operational data so they can be managed independently, making GDPR/CCPA data removal cheaper while enabling finer control over retention, security, and storage strategies.**
+
 
