@@ -5,7 +5,7 @@
 2. [Data Ingestion Design Patterns](#Data-Ingestion-Design-Patterns)
 3. [Error Management Design Patterns](#Error_Management_Design_Patterns)
 
-## Introducing Data Engineering Design Patterns
+## Ch 1. Introducing Data Engineering Design Patterns
 #### What are Design Patterns
 * a recipe is a great representation of what a design pattern should be: a predefined and customizable template for solving a problem.
 * The ingredients and the list of preparation steps are the __predefined template__. They give you instructions but remain customizable.
@@ -26,7 +26,7 @@ Note:
 
 [Top](#Index)
 
-## Data Ingestion Design Patterns
+## Ch 2. Data Ingestion Design Patterns
 #### Full Load
 * pattern refers to the data ingestion scenario that works on a complete dataset each time.
 * Scenario where the dataset slowly evolving entity with the total number of rows not exceeding one million. Unfortunately, the data provider doesn’t define any attribute that could help you detect the rows that have changed since the last ingestion.
@@ -6537,5 +6537,349 @@ When a customer requests deletion under GDPR, only the user dataset needs to rem
 #### Key Takeaway
 
 **Vertical Partitioner separates immutable and sensitive attributes from operational data so they can be managed independently, making GDPR/CCPA data removal cheaper while enabling finer control over retention, security, and storage strategies.**
+
+
+### In-Place Overwriter Pattern
+
+#### Category
+**Security Pattern**
+
+#### Architectural Importance
+**High**
+
+#### Technical Complexity
+**Low-Medium**
+
+#### Typical Stakeholders
+- Data Architects
+- Data Engineers
+- Compliance Teams
+- Data Governance Teams
+
+---
+
+#### Problem
+
+Legacy systems often store PII together with operational data without any prior organization strategy.
+
+When regulations such as **GDPR** or **CCPA** require personal data removal, redesigning the storage layout (for example, using Vertical Partitioner) may be too expensive or impractical.
+
+A deletion mechanism is therefore needed without restructuring the entire platform.
+
+---
+
+#### Solution
+
+Delete personal data directly from the existing storage by filtering the affected records and overwriting the dataset.
+
+Depending on the storage technology, this may involve:
+
+- Executing a native `DELETE` statement.
+- Reading the dataset, filtering out the deleted entities, and rewriting the cleaned dataset.
+- Using **Deletion Vectors**, where deleted rows are tracked separately and filtered during reads instead of immediately rewriting data.
+
+When the storage system does not support transactional overwrites (such as raw JSON or CSV files), write the filtered dataset to a **staging area** first and only promote it to production after successful completion.
+
+If the storage supports **time travel**, additional cleanup operations (for example, vacuum or compaction) may be required to permanently remove deleted data.
+
+---
+
+#### Key Benefits
+
+##### Works with Existing Systems
+
+Can be implemented without redesigning the data model.
+
+##### Broad Compatibility
+
+Applicable to a wide range of storage technologies, including legacy systems.
+
+##### Regulatory Compliance
+
+Provides a practical way to satisfy GDPR/CCPA deletion requests even when the data was not originally designed for easy removal.
+
+##### Safer Deployment
+
+Using a staging area prevents exposing partially overwritten datasets in case of failures.
+
+---
+
+#### Tradeoffs
+
+##### High I/O Overhead
+
+Large portions of the dataset may need to be read and rewritten.
+
+##### Higher Cost
+
+Much more computationally expensive than the Vertical Partitioner because every occurrence of the user's data must be processed.
+
+##### Time Travel Considerations
+
+Older table versions may still retain deleted data until cleanup operations are performed.
+
+##### Longer Processing Time
+
+Large datasets make deletion jobs slower, especially when handling requests individually.
+
+##### Additional Operational Complexity
+
+Staging areas and promotion workflows are required for storage systems without transactional guarantees.
+
+---
+
+#### Data Architect Perspective
+
+The key architectural question is:
+
+> **"Can the storage layout be redesigned, or must we work within an existing system?"**
+
+If redesign is impossible, the In-Place Overwriter becomes the practical solution despite its higher operational cost.
+
+This pattern prioritizes **compatibility and universality** over performance.
+
+---
+
+#### In-Place Overwriter vs Vertical Partitioner
+
+| In-Place Overwriter | Vertical Partitioner |
+|---------------------|----------------------|
+| Reactive solution | Proactive solution |
+| Works with existing storage | Requires storage redesign |
+| Deletes every occurrence of PII | Deletes only centralized PII records |
+| Higher I/O and compute cost | Lower deletion cost |
+| Easier to adopt | Better long-term architecture |
+
+---
+
+#### Real-World Example
+
+A legacy data lake stores customer activity in raw JSON files.
+
+When a GDPR deletion request arrives:
+
+1. Read the existing dataset.
+2. Filter out all records belonging to the requested user.
+3. Write the cleaned dataset to a staging location.
+4. After successful completion, replace the production dataset with the staged version.
+
+This avoids exposing partially updated data while satisfying the deletion request.
+
+---
+
+#### Key Takeaway
+
+**In-Place Overwriter removes personal data directly from existing datasets without changing the storage design, making it the practical choice for legacy systems at the cost of significantly higher I/O, compute, and operational complexity.**
+
+
+## Access Control 
+
+### Fine-Grained Accessor for Tables Pattern
+
+#### Category
+**Security Pattern**
+
+#### Architectural Importance
+**High**
+
+#### Technical Complexity
+**Low**
+
+#### Typical Stakeholders
+- Data Architects
+- Data Engineers
+- Security Engineers
+- Data Governance Teams
+- Platform Administrators
+
+---
+
+#### Problem
+
+Different users or applications require different levels of access to the same dataset.
+
+Traditional table-level permissions are often too coarse because authorized users may still need restrictions on:
+
+- Specific columns (PII)
+- Specific rows (department, region, ownership)
+- Sensitive values (IP addresses, salaries, SSNs)
+
+A more granular authorization mechanism is required without duplicating datasets.
+
+---
+
+#### Solution
+
+Leverage the native fine-grained access control capabilities provided by modern databases, data warehouses, and lakehouses.
+
+Typical implementations include:
+
+##### Column-Level Security
+
+Restrict access to selected columns.
+
+Example:
+
+```sql
+GRANT SELECT(col_A, col_B)
+ON my_table
+TO analyst_user;
+```
+
+Only the authorized columns are visible to the user.
+
+---
+
+##### Column Masking
+
+Users can query the column, but unauthorized users see masked values instead of the original data.
+
+Example:
+
+```text
+Engineer:
+IP = 192.168.10.25
+
+Analyst:
+IP = ****
+```
+
+---
+
+##### Row-Level Security
+
+Restrict which rows a user can access by dynamically applying filtering conditions.
+
+Example:
+
+```text
+Sales Manager (US)
+        ↓
+Only US customer records
+
+Sales Manager (EU)
+        ↓
+Only EU customer records
+```
+
+Modern platforms automatically apply these filters during query execution.
+
+---
+
+#### Key Benefits
+
+##### Centralized Security
+
+One physical dataset can securely serve multiple users with different authorization levels.
+
+##### Reduced Data Duplication
+
+Avoids creating multiple copies of the same dataset for different user groups.
+
+##### Easier Governance
+
+Security policies are managed centrally instead of being embedded in application code.
+
+##### Native Platform Support
+
+Most modern platforms provide built-in implementations, including:
+
+- Databricks Unity Catalog
+- Snowflake
+- BigQuery
+- PostgreSQL
+- Amazon Redshift
+
+---
+
+#### Tradeoffs
+
+##### Limited Row-Level Context
+
+Row-level policies typically rely on session information such as:
+
+- User
+- Group
+- IP Address
+
+Complex authorization logic may require additional implementation.
+
+##### Complex Data Types
+
+Nested or complex columns may require flattening before column-level policies can be applied.
+
+##### Query Overhead
+
+Row filters and masking functions may introduce additional query latency because extra logic is evaluated during query execution.
+
+##### Materialization Tradeoff
+
+To improve performance, organizations may create dedicated views or materialized datasets for specific user groups, trading query performance for additional storage and governance effort.
+
+---
+
+#### Data Architect Perspective
+
+The key architectural question is:
+
+> **"Should access restrictions be enforced by duplicating data, or by dynamically controlling access to a single source of truth?"**
+
+The Fine-Grained Accessor for Tables pattern chooses:
+
+```text
+One Dataset
+        +
+Dynamic Authorization
+```
+
+instead of maintaining multiple physical copies of the same data.
+
+This improves governance, reduces duplication, and simplifies long-term maintenance.
+
+---
+
+#### Fine-Grained Access vs Table-Level Permissions
+
+| Fine-Grained Access | Traditional Table Permissions |
+|---------------------|-------------------------------|
+| Controls rows and columns | Controls entire tables |
+| One dataset serves many users | Often requires separate datasets |
+| Dynamic authorization | Coarse-grained authorization |
+| Better governance | Simpler but less flexible |
+| Native support in modern lakehouses | Available in virtually all databases |
+
+---
+
+#### Real-World Example
+
+A `customers` table contains:
+
+```text
+customer_id
+name
+email
+salary
+country
+```
+
+Different users receive different views of the same table:
+
+- **Finance Team** – Full access.
+- **Marketing Team** – Cannot view salary.
+- **Regional Managers** – Can only view customers from their assigned country.
+
+The table remains physically unchanged while access policies dynamically determine what each user can see.
+
+---
+
+#### Key Takeaway
+
+**Fine-Grained Accessor for Tables uses native database and lakehouse capabilities to enforce row-level, column-level, and masking policies, allowing multiple users to securely share a single dataset without creating duplicate copies or embedding authorization logic in application code.**
+
+
+
+
+
+
 
 
