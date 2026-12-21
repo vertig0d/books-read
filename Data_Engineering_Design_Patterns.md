@@ -1,11 +1,13 @@
 ![Book Cover](https://learning.oreilly.com/covers/urn:orm:book:9781098165826/400w/)
 
 ## Index
-1. [Introducing Data Engineering Design Patterns](#Introducing-Data-Engineering-Design-Patterns)
-2. [Data Ingestion Design Patterns](#Data-Ingestion-Design-Patterns)
+1. [Introducing Data Engineering Design Patterns](#Ch-1-Introducing-Data-Engineering-Design-Patterns)
+2. [Data Ingestion Design Patterns](#Ch-2-Data-Ingestion-Design-Patterns)
 3. [Error Management Design Patterns](#Ch-3-Error-Management-Design-Patterns)
+4. [Idempotency Design Patterns](#Ch-4-Idempotency-Design-Patterns)
+5. [Data Value Design Pattern](#Ch-5-Data-Value-Design-Pattern)
 
-## Ch 1. Introducing Data Engineering Design Patterns
+## Ch 1 Introducing Data Engineering Design Patterns
 #### What are Design Patterns
 * a recipe is a great representation of what a design pattern should be: a predefined and customizable template for solving a problem.
 * The ingredients and the list of preparation steps are the __predefined template__. They give you instructions but remain customizable.
@@ -26,7 +28,7 @@ Note:
 
 [Top](#Index)
 
-## Ch 2. Data Ingestion Design Patterns
+## Ch 2 Data Ingestion Design Patterns
 #### Full Load
 * pattern refers to the data ingestion scenario that works on a complete dataset each time.
 * Scenario where the dataset slowly evolving entity with the total number of rows not exceeding one million. Unfortunately, the data provider doesn’t define any attribute that could help you detect the rows that have changed since the last ingestion.
@@ -285,7 +287,7 @@ The biggest drawback of checkpointing is the latency it introduces.
 
 [Top](#Index)
 
-# Ch 4. Idempotency Design Patterns
+# Ch 4 Idempotency Design Patterns
 
 * **Idempotency:** A guarantee that no matter how many times a data processing job is executed, the final output remains consistent (yielding zero duplicates, or at least clearly identifiable ones).
 
@@ -1455,7 +1457,7 @@ Transactional Writer → Same Transaction
 
 [Top](#Index)
 
-# Ch 5. Data Value Design Pattern
+# Ch 5 Data Value Design Pattern
 
 ## Data Enrichment
 
