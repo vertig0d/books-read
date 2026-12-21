@@ -3,7 +3,7 @@
 ## Index
 1. [Introducing Data Engineering Design Patterns](#Introducing-Data-Engineering-Design-Patterns)
 2. [Data Ingestion Design Patterns](#Data-Ingestion-Design-Patterns)
-3. [Error Management Design Patterns](#Error_Management_Design_Patterns)
+3. [Error Management Design Patterns](#Ch-3.-Error-Management-Design-Patterns)
 
 ## Ch 1. Introducing Data Engineering Design Patterns
 #### What are Design Patterns
@@ -85,7 +85,7 @@ Solution
 
 [Top](#Index)
 
-## Error Management Design Patterns
+## Ch 3. Error Management Design Patterns
 
 #### Unprocessable Records
 * They cause fatal failures that stop the data processing job. However, maintaining this fail-fast approach won’t always be possible, especially for long-running streaming jobs.
