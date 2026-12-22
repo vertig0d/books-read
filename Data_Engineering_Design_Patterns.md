@@ -6,6 +6,8 @@
 3. [Error Management Design Patterns](#Ch-3-Error-Management-Design-Patterns)
 4. [Idempotency Design Patterns](#Ch-4-Idempotency-Design-Patterns)
 5. [Data Value Design Pattern](#Ch-5-Data-Value-Design-Pattern)
+6. [Data Flow Design Patterns](#Ch-6-Data-Flow-Design-Patterns)
+7. [Data Security Design Patterns](#Ch-7-Data-Security-Design-Patterns)
 
 ## Ch 1 Introducing Data Engineering Design Patterns
 #### What are Design Patterns
@@ -4839,7 +4841,7 @@ Distributed Systems Usually Trade
 One For The Other
 ```
 
-# Ch 6. Data Flow Design Patterns
+# Ch 6 Data Flow Design Patterns
 
 ## Sequence
 
@@ -6372,7 +6374,7 @@ Since these processes are independent, they execute concurrently instead of wait
 **Concurrent Runner allows independent workflow tasks to execute simultaneously, improving throughput and reducing execution time by removing unnecessary dependencies while introducing additional coordination and resource management challenges.**
 
 
-# Ch 7. Data Security Design Patterns
+# Ch 7 Data Security Design Patterns
 
 ## Data Removal
 
